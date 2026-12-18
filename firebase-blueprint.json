@@ -1,0 +1,535 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized system administrator for Tirupati College of Engineering CRM.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["super_admin", "admission_admin"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "active", "createdAt", "updatedAt"]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Admission counsellor or staff member assigned to handle student leads and appointments.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "phone": { "type": "string", "maxLength": 20, "pattern": "^[0-9+\\-\\s]{8,20}$" },
+        "role": { "type": "string", "enum": ["counsellor", "senior_counsellor", "telecaller", "coordinator"] },
+        "department": { "type": "string", "maxLength": 100 },
+        "languages": { "type": "string", "maxLength": 120 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "email", "role", "active", "createdAt", "updatedAt"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Verified student record deduplicated by mobile/WhatsApp number.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 8, "maxLength": 20, "pattern": "^[0-9+\\-\\s]{8,20}$" },
+        "whatsappNumber": { "type": "string", "maxLength": 20 },
+        "email": { "type": "string", "maxLength": 180 },
+        "guardianName": { "type": "string", "maxLength": 120 },
+        "city": { "type": "string", "maxLength": 80 },
+        "qualification": { "type": "string", "maxLength": 80 },
+        "passingYear": { "type": "string", "maxLength": 10 },
+        "interestedCourseId": { "type": "string", "maxLength": 128 },
+        "interestedCourseName": { "type": "string", "maxLength": 160 },
+        "admissionSession": { "type": "string", "maxLength": 20 },
+        "assignedCounsellorId": { "type": "string", "maxLength": 128 },
+        "optOutCalls": { "type": "boolean" },
+        "consentRecorded": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "phone", "interestedCourseName", "admissionSession", "createdAt", "updatedAt"]
+    },
+    "Lead": {
+      "title": "Lead",
+      "description": "Admission enquiry lead tracked across the 10-stage admission funnel.",
+      "type": "object",
+      "properties": {
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 8, "maxLength": 20, "pattern": "^[0-9+\\-\\s]{8,20}$" },
+        "whatsappNumber": { "type": "string", "maxLength": 20 },
+        "guardianName": { "type": "string", "maxLength": 120 },
+        "city": { "type": "string", "maxLength": 80 },
+        "qualification": { "type": "string", "maxLength": 80 },
+        "passingYear": { "type": "string", "maxLength": 10 },
+        "interestedCourse": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "admissionSession": { "type": "string", "maxLength": 20 },
+        "source": { "type": "string", "enum": ["Voice Agent", "WhatsApp", "Website", "Inbound Call", "Walk-in", "Campaign"] },
+        "status": {
+          "type": "string",
+          "enum": [
+            "New Enquiry",
+            "Contacted",
+            "Interested",
+            "Counselling Scheduled",
+            "Campus Visit Scheduled",
+            "Application Started",
+            "Admission Pending",
+            "Admitted",
+            "Not Interested",
+            "Lost"
+          ]
+        },
+        "assignedCounsellorId": { "type": "string", "maxLength": 128 },
+        "assignedCounsellorName": { "type": "string", "maxLength": 120 },
+        "followUpDate": { "type": "string", "maxLength": 40 },
+        "aiSummary": { "type": "string", "maxLength": 2000 },
+        "escalatedToHuman": { "type": "boolean" },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentName", "phone", "interestedCourse", "source", "status", "createdAt", "updatedAt"]
+    },
+    "Course": {
+      "title": "Course",
+      "description": "Engineering or Polytechnic program offered by Tirupati College of Engineering, Lucknow.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "level": { "type": "string", "enum": ["B.Tech", "B.Tech Lateral", "Diploma / Polytechnic", "PG / Other"] },
+        "duration": { "type": "string", "maxLength": 40 },
+        "specializations": { "type": "string", "maxLength": 600 },
+        "eligibility": { "type": "string", "maxLength": 600 },
+        "intakeSeats": { "type": "number" },
+        "affiliation": { "type": "string", "maxLength": 160 },
+        "active": { "type": "boolean" },
+        "verified": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "name", "level", "duration", "eligibility", "active", "verified", "updatedAt"]
+    },
+    "CourseFee": {
+      "title": "CourseFee",
+      "description": "Verified fee structure for a specific course and academic session.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseName": { "type": "string", "maxLength": 160 },
+        "session": { "type": "string", "maxLength": 20 },
+        "annualTuitionFee": { "type": "number" },
+        "registrationFee": { "type": "number" },
+        "hostelAnnualFee": { "type": "number" },
+        "transportAnnualFee": { "type": "number" },
+        "paymentSchedule": { "type": "string", "maxLength": 400 },
+        "scholarshipNotes": { "type": "string", "maxLength": 500 },
+        "verified": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "courseName", "session", "annualTuitionFee", "verified", "updatedAt"]
+    },
+    "Admission": {
+      "title": "Admission",
+      "description": "Confirmed or pending student admission record.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "maxLength": 128 },
+        "leadId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 20 },
+        "courseName": { "type": "string", "maxLength": 160 },
+        "session": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["Pending Verification", "Document Review", "Fee Paid", "Admitted", "Rejected"] },
+        "approvedBy": { "type": "string", "maxLength": 120 },
+        "remarks": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentName", "phone", "courseName", "session", "status", "createdAt", "updatedAt"]
+    },
+    "Application": {
+      "title": "Application",
+      "description": "Student admission application form and document checklist.",
+      "type": "object",
+      "properties": {
+        "leadId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 20 },
+        "courseName": { "type": "string", "maxLength": 160 },
+        "qualification": { "type": "string", "maxLength": 100 },
+        "percentageOrRank": { "type": "string", "maxLength": 40 },
+        "documentsSubmitted": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["Started", "Submitted", "Approved", "Rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentName", "phone", "courseName", "status", "createdAt", "updatedAt"]
+    },
+    "CallLog": {
+      "title": "CallLog",
+      "description": "Inbound or outbound AI/human telephony call record with transcription and summary.",
+      "type": "object",
+      "properties": {
+        "leadId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 20 },
+        "direction": { "type": "string", "enum": ["inbound", "outbound"] },
+        "provider": { "type": "string", "enum": ["Twilio", "Exotel", "Plivo", "SIP", "WebRTC"] },
+        "purpose": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["Queued", "Ringing", "In Progress", "Completed", "Missed", "Failed", "Transferred"] },
+        "durationSeconds": { "type": "number" },
+        "consentGiven": { "type": "boolean" },
+        "recordingUrl": { "type": "string", "maxLength": 500 },
+        "transcript": { "type": "string", "maxLength": 8000 },
+        "aiSummary": { "type": "string", "maxLength": 2000 },
+        "transferredToHuman": { "type": "boolean" },
+        "campaignId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["phone", "direction", "provider", "status", "consentGiven", "createdAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "AI Voice and Chat conversation session with Hindi/Hinglish/English transcript and actions.",
+      "type": "object",
+      "properties": {
+        "leadId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 20 },
+        "channel": { "type": "string", "enum": ["Voice WebRTC", "Chat Portal", "WhatsApp Link", "Phone Call"] },
+        "language": { "type": "string", "enum": ["Hindi", "Hinglish", "English"] },
+        "transcript": { "type": "string", "maxLength": 12000 },
+        "summary": { "type": "string", "maxLength": 2000 },
+        "actionsTaken": { "type": "string", "maxLength": 1000 },
+        "escalatedToHuman": { "type": "boolean" },
+        "escalationReason": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["channel", "language", "transcript", "escalatedToHuman", "createdAt", "updatedAt"]
+    },
+    "Appointment": {
+      "title": "Appointment",
+      "description": "Counselling or campus visit appointment booking.",
+      "type": "object",
+      "properties": {
+        "slotId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "leadId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 8, "maxLength": 20, "pattern": "^[0-9+\\-\\s]{8,20}$" },
+        "courseName": { "type": "string", "maxLength": 160 },
+        "type": { "type": "string", "enum": ["Counselling", "Campus Visit"] },
+        "date": { "type": "string", "maxLength": 20 },
+        "timeSlot": { "type": "string", "maxLength": 40 },
+        "counsellorId": { "type": "string", "maxLength": 128 },
+        "counsellorName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["Requested", "Confirmed", "Rescheduled", "Completed", "Cancelled"] },
+        "reminderSent": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slotId", "studentName", "phone", "type", "date", "timeSlot", "status", "createdAt", "updatedAt"]
+    },
+    "AppointmentSlot": {
+      "title": "AppointmentSlot",
+      "description": "Non-PII counselling and campus visit slot capacity tracker to prevent double bookings.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "maxLength": 20 },
+        "timeSlot": { "type": "string", "maxLength": 40 },
+        "type": { "type": "string", "enum": ["Counselling", "Campus Visit"] },
+        "counsellorId": { "type": "string", "maxLength": 128 },
+        "counsellorName": { "type": "string", "maxLength": 120 },
+        "maxCapacity": { "type": "number" },
+        "bookedCount": { "type": "number" },
+        "active": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["date", "timeSlot", "type", "maxCapacity", "bookedCount", "active", "updatedAt"]
+    },
+    "Followup": {
+      "title": "Followup",
+      "description": "Scheduled follow-up task for admission counsellors or automated WhatsApp/calling reminders.",
+      "type": "object",
+      "properties": {
+        "leadId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 20 },
+        "dueDate": { "type": "string", "maxLength": 40 },
+        "channel": { "type": "string", "enum": ["WhatsApp", "Phone Call", "AI Call", "Counsellor"] },
+        "assignedTo": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 600 },
+        "status": { "type": "string", "enum": ["Pending", "Completed", "Overdue", "Cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentName", "phone", "dueDate", "channel", "status", "createdAt", "updatedAt"]
+    },
+    "Brochure": {
+      "title": "Brochure",
+      "description": "College photos, videos, course brochures, fee sheets, and admission PDFs.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "category": { "type": "string", "enum": ["Brochure PDF", "Fee Structure", "Admission Form", "Campus Photo", "Campus Video"] },
+        "courseName": { "type": "string", "maxLength": 160 },
+        "fileUrl": { "type": "string", "maxLength": 600 },
+        "description": { "type": "string", "maxLength": 600 },
+        "published": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category", "fileUrl", "published", "updatedAt"]
+    },
+    "CollegeInformation": {
+      "title": "CollegeInformation",
+      "description": "Verified master profile of Tirupati College of Engineering, Lucknow.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 200 },
+        "shortName": { "type": "string", "maxLength": 60 },
+        "address": { "type": "string", "maxLength": 300 },
+        "city": { "type": "string", "maxLength": 80 },
+        "state": { "type": "string", "maxLength": 80 },
+        "website": { "type": "string", "maxLength": 200 },
+        "shikshaUrl": { "type": "string", "maxLength": 240 },
+        "admissionPhone": { "type": "string", "maxLength": 30 },
+        "whatsappNumber": { "type": "string", "maxLength": 30 },
+        "admissionEmail": { "type": "string", "maxLength": 160 },
+        "affiliation": { "type": "string", "maxLength": 200 },
+        "approvals": { "type": "string", "maxLength": 200 },
+        "scholarshipsOverview": { "type": "string", "maxLength": 1200 },
+        "placementsOverview": { "type": "string", "maxLength": 1200 },
+        "hostelDetails": { "type": "string", "maxLength": 1000 },
+        "transportDetails": { "type": "string", "maxLength": 1000 },
+        "campusTimings": { "type": "string", "maxLength": 200 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "address", "city", "website", "admissionPhone", "updatedAt"]
+    },
+    "KnowledgeBaseArticle": {
+      "title": "KnowledgeBaseArticle",
+      "description": "Admin-verified knowledge base article used strictly by the AI Admission Executive.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "category": {
+          "type": "string",
+          "enum": [
+            "College Profile",
+            "Courses & Eligibility",
+            "Fee Structure",
+            "Scholarships",
+            "Placements",
+            "Hostel & Transport",
+            "Facilities",
+            "Admission Guidelines",
+            "Important Dates",
+            "FAQs"
+          ]
+        },
+        "content": { "type": "string", "minLength": 10, "maxLength": 6000 },
+        "sourceRef": { "type": "string", "maxLength": 240 },
+        "published": { "type": "boolean" },
+        "verifiedBy": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category", "content", "published", "updatedAt"]
+    },
+    "WhatsAppMessage": {
+      "title": "WhatsAppMessage",
+      "description": "WhatsApp Cloud API outbound and inbound message log with retry tracking.",
+      "type": "object",
+      "properties": {
+        "leadId": { "type": "string", "maxLength": 128 },
+        "phone": { "type": "string", "maxLength": 20 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "direction": { "type": "string", "enum": ["outbound", "inbound"] },
+        "messageType": { "type": "string", "enum": ["text", "template", "document", "image", "voice_link"] },
+        "content": { "type": "string", "maxLength": 2000 },
+        "mediaUrl": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["Queued", "Sent", "Delivered", "Read", "Failed"] },
+        "retryCount": { "type": "number" },
+        "errorMessage": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["phone", "direction", "messageType", "content", "status", "createdAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "Admin and counsellor alert for new leads, bookings, and AI human handovers.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 160 },
+        "message": { "type": "string", "maxLength": 600 },
+        "type": { "type": "string", "enum": ["New Lead", "Appointment", "Handover", "Campaign", "System"] },
+        "targetRole": { "type": "string", "enum": ["admin", "counsellor", "all"] },
+        "leadId": { "type": "string", "maxLength": 128 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "message", "type", "read", "createdAt"]
+    },
+    "CallingCampaign": {
+      "title": "CallingCampaign",
+      "description": "Approved outbound AI calling campaign targeting CRM leads within compliant calling hours.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "purpose": { "type": "string", "maxLength": 400 },
+        "targetStatus": { "type": "string", "maxLength": 60 },
+        "provider": { "type": "string", "enum": ["Twilio", "Exotel", "Plivo", "SIP"] },
+        "callingHours": { "type": "string", "maxLength": 60 },
+        "totalLeads": { "type": "number" },
+        "completedCalls": { "type": "number" },
+        "status": { "type": "string", "enum": ["Draft", "Scheduled", "Running", "Paused", "Completed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "purpose", "provider", "status", "createdAt", "updatedAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Audit log of CRM mutations, AI actions, WhatsApp dispatches, and escalations.",
+      "type": "object",
+      "properties": {
+        "actor": { "type": "string", "maxLength": 120 },
+        "actorType": { "type": "string", "enum": ["Admin", "Counsellor", "AI Executive", "Automation", "Student"] },
+        "action": { "type": "string", "maxLength": 160 },
+        "entityType": { "type": "string", "maxLength": 60 },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "details": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actor", "actorType", "action", "entityType", "createdAt"]
+    },
+    "PublicSetting": {
+      "title": "PublicSetting",
+      "description": "Public voice agent configuration and admission session settings.",
+      "type": "object",
+      "properties": {
+        "activeSession": { "type": "string", "maxLength": 20 },
+        "voicePersonaName": { "type": "string", "maxLength": 60 },
+        "voiceGender": { "type": "string", "enum": ["female", "male"] },
+        "defaultLanguage": { "type": "string", "enum": ["Hinglish", "Hindi", "English"] },
+        "welcomeGreeting": { "type": "string", "maxLength": 400 },
+        "whatsappClickUrl": { "type": "string", "maxLength": 300 },
+        "counsellingHours": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["activeSession", "voicePersonaName", "voiceGender", "defaultLanguage", "updatedAt"]
+    },
+    "IntegrationSetting": {
+      "title": "IntegrationSetting",
+      "description": "Private admin-only configuration for WhatsApp Cloud API, n8n webhooks, and telephony providers.",
+      "type": "object",
+      "properties": {
+        "n8nNewEnquiryWebhook": { "type": "string", "maxLength": 400 },
+        "n8nPostCallWebhook": { "type": "string", "maxLength": 400 },
+        "n8nMediaShareWebhook": { "type": "string", "maxLength": 400 },
+        "n8nReminderWebhook": { "type": "string", "maxLength": 400 },
+        "whatsappPhoneNumberId": { "type": "string", "maxLength": 120 },
+        "adminAlertWhatsapp": { "type": "string", "maxLength": 30 },
+        "telephonyProvider": { "type": "string", "enum": ["Twilio", "Exotel", "Plivo", "SIP"] },
+        "callingHoursWindow": { "type": "string", "maxLength": 60 },
+        "recordingConsentRequired": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["telephonyProvider", "callingHoursWindow", "recordingConsentRequired", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized admin accounts keyed by Firebase UID."
+    },
+    "/staff/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Admission counsellors and staff members keyed by Firebase UID."
+    },
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Deduplicated student profiles."
+    },
+    "/leads/{leadId}": {
+      "schema": { "$ref": "#/entities/Lead" },
+      "description": "Admission enquiry leads."
+    },
+    "/courses/{courseId}": {
+      "schema": { "$ref": "#/entities/Course" },
+      "description": "College courses and eligibility."
+    },
+    "/course_fees/{feeId}": {
+      "schema": { "$ref": "#/entities/CourseFee" },
+      "description": "Verified fee structures per course."
+    },
+    "/admissions/{admissionId}": {
+      "schema": { "$ref": "#/entities/Admission" },
+      "description": "Confirmed and pending admissions."
+    },
+    "/applications/{applicationId}": {
+      "schema": { "$ref": "#/entities/Application" },
+      "description": "Student admission applications."
+    },
+    "/calls/{callId}": {
+      "schema": { "$ref": "#/entities/CallLog" },
+      "description": "Telephony call records, transcripts, and AI summaries."
+    },
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "AI voice and chat conversation transcripts."
+    },
+    "/appointments/{appointmentId}": {
+      "schema": { "$ref": "#/entities/Appointment" },
+      "description": "Counselling and campus visit appointments."
+    },
+    "/appointment_slots/{slotId}": {
+      "schema": { "$ref": "#/entities/AppointmentSlot" },
+      "description": "Non-PII counselling & campus visit slot capacity tracker."
+    },
+    "/followups/{followupId}": {
+      "schema": { "$ref": "#/entities/Followup" },
+      "description": "Student follow-up tasks and reminders."
+    },
+    "/brochures/{brochureId}": {
+      "schema": { "$ref": "#/entities/Brochure" },
+      "description": "College photos, videos, brochures, and fee PDFs."
+    },
+    "/college_information/{infoId}": {
+      "schema": { "$ref": "#/entities/CollegeInformation" },
+      "description": "Master verified college profile for Tirupati College of Engineering, Lucknow."
+    },
+    "/knowledge_base/{articleId}": {
+      "schema": { "$ref": "#/entities/KnowledgeBaseArticle" },
+      "description": "Centralized verified AI knowledge base articles."
+    },
+    "/whatsapp_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/WhatsAppMessage" },
+      "description": "WhatsApp Cloud API message log."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "CRM admin and counsellor alerts."
+    },
+    "/calling_campaigns/{campaignId}": {
+      "schema": { "$ref": "#/entities/CallingCampaign" },
+      "description": "Outbound AI calling campaigns."
+    },
+    "/activity_logs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Immutable CRM and AI audit logs."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/PublicSetting" },
+      "description": "Public voice agent configuration (`public_config`) and admin-only integration settings (`integrations`)."
+    }
+  }
+}

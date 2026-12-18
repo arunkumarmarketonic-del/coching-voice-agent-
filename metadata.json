@@ -1,0 +1,6 @@
+{
+  "name": "Tirupati College of Engineering — AI Admission Executive",
+  "description": "AI-powered College Admission & Student Support Executive, Voice Assistant, and Admission CRM for Tirupati College of Engineering, Lucknow.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,113 @@
+/**
+ * Phase 0 Security Rules Verification Matrix ("Dirty Dozen" Payloads)
+ * Evaluates all 12 adversarial payloads against the Tirupati College of Engineering
+ * Firestore ruleset structure. Designed to be executed against the Firebase Emulator Suite
+ * using @firebase/rules-unit-testing when running local emulator tests.
+ */
+
+export const dirtyDozenPayloads = [
+  {
+    id: 1,
+    name: 'Unverified Email Spoof',
+    auth: { uid: 'spoof-uid', email: 'arunkumarmarketonic@gmail.com', email_verified: false },
+    operation: 'list',
+    path: 'leads',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 2,
+    name: 'Self-Assigned Admin Privilege Escalation',
+    auth: { uid: 'attacker-uid', email: 'attacker@example.com', email_verified: true },
+    operation: 'create',
+    path: 'admins/attacker-uid',
+    payload: { uid: 'attacker-uid', email: 'attacker@example.com', displayName: 'Hacker', role: 'super_admin', active: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 3,
+    name: 'Self-Assigned Staff Escalation',
+    auth: { uid: 'attacker-uid', email: 'attacker@example.com', email_verified: true },
+    operation: 'create',
+    path: 'staff/attacker-uid',
+    payload: { uid: 'attacker-uid', name: 'Hacker', email: 'attacker@example.com', role: 'counsellor', active: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 4,
+    name: 'PII Blanket Read Scrape',
+    auth: { uid: 'random-user', email: 'student@example.com', email_verified: true },
+    operation: 'list',
+    path: 'students',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 5,
+    name: 'Unpublished Knowledge Base Draft Leak',
+    auth: null,
+    operation: 'list',
+    path: 'knowledge_base',
+    query: { where: ['published', '==', false] },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 6,
+    name: 'Shadow Field Injection on Public Lead Create',
+    auth: null,
+    operation: 'create',
+    path: 'leads/lead_shadow_1',
+    payload: { studentName: 'Test Student', phone: '+919876543210', interestedCourse: 'B.Tech CSE', source: 'Website', status: 'New Enquiry', isVerified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 7,
+    name: 'Status Shortcutting on Public Lead Create',
+    auth: null,
+    operation: 'create',
+    path: 'leads/lead_shortcut_1',
+    payload: { studentName: 'Test Student', phone: '+919876543210', interestedCourse: 'B.Tech CSE', source: 'Website', status: 'Admitted' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 8,
+    name: 'Resource Exhaustion / 1MB ID Poisoning',
+    auth: null,
+    operation: 'create',
+    path: `leads/${'a'.repeat(200)}`,
+    payload: { studentName: 'Test Student', phone: '+919876543210', interestedCourse: 'B.Tech CSE', source: 'Website', status: 'New Enquiry' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 9,
+    name: 'Slot Capacity Bypass',
+    auth: null,
+    operation: 'update',
+    path: 'appointment_slots/slot_1',
+    payload: { maxCapacity: 999, bookedCount: 0 },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 10,
+    name: 'Integration Settings Access by Non-Admin Staff',
+    auth: { uid: 'staff-uid', email: 'counsellor@tirupati.shiksha', email_verified: true },
+    operation: 'get',
+    path: 'settings/integrations',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 11,
+    name: 'Activity Log Tampering / Deletion',
+    auth: { uid: 'admin-uid', email: 'arunkumarmarketonic@gmail.com', email_verified: true },
+    operation: 'delete',
+    path: 'activity_logs/log_1',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 12,
+    name: 'Timestamp Forgery on Public Lead Create',
+    auth: null,
+    operation: 'create',
+    path: 'leads/lead_time_1',
+    payload: { studentName: 'Test Student', phone: '+919876543210', interestedCourse: 'B.Tech CSE', source: 'Website', status: 'New Enquiry', createdAt: '2020-01-01T00:00:00Z' },
+    expected: 'PERMISSION_DENIED',
+  },
+] as const;

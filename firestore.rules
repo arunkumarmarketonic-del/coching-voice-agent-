@@ -1,0 +1,666 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'arunkumarmarketonic@gmail.com' ||
+        (
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active == true
+        )
+      );
+    }
+
+    function isStaffOrAdmin() {
+      return isAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/staff/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.active == true
+      );
+    }
+
+    function isValidPhone(phone) {
+      return phone is string && phone.size() >= 8 && phone.size() <= 20 && phone.matches('^[0-9+\\-\\s]{8,20}$');
+    }
+
+    // --- Validation Blueprints ---
+    function isValidAdmin(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'active', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 180
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.role in ['super_admin', 'admission_admin']
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStaff(data) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'role', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'name', 'email', 'phone', 'role', 'department', 'languages', 'active', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 180
+        && (!('phone' in data) || isValidPhone(data.phone))
+        && data.role in ['counsellor', 'senior_counsellor', 'telecaller', 'coordinator']
+        && (!('department' in data) || (data.department is string && data.department.size() <= 100))
+        && (!('languages' in data) || (data.languages is string && data.languages.size() <= 120))
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudent(data) {
+      return data.keys().hasAll(['name', 'phone', 'interestedCourseName', 'admissionSession', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'name', 'phone', 'whatsappNumber', 'email', 'guardianName', 'city',
+          'qualification', 'passingYear', 'interestedCourseId', 'interestedCourseName',
+          'admissionSession', 'assignedCounsellorId', 'optOutCalls', 'consentRecorded',
+          'createdAt', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && isValidPhone(data.phone)
+        && (!('whatsappNumber' in data) || (data.whatsappNumber is string && data.whatsappNumber.size() <= 20))
+        && (!('email' in data) || (data.email is string && data.email.size() <= 180))
+        && (!('guardianName' in data) || (data.guardianName is string && data.guardianName.size() <= 120))
+        && (!('city' in data) || (data.city is string && data.city.size() <= 80))
+        && (!('qualification' in data) || (data.qualification is string && data.qualification.size() <= 80))
+        && (!('passingYear' in data) || (data.passingYear is string && data.passingYear.size() <= 10))
+        && (!('interestedCourseId' in data) || (data.interestedCourseId is string && data.interestedCourseId.size() <= 128))
+        && data.interestedCourseName is string && data.interestedCourseName.size() >= 2 && data.interestedCourseName.size() <= 160
+        && data.admissionSession is string && data.admissionSession.size() >= 2 && data.admissionSession.size() <= 20
+        && (!('assignedCounsellorId' in data) || (data.assignedCounsellorId is string && data.assignedCounsellorId.size() <= 128))
+        && (!('optOutCalls' in data) || data.optOutCalls is bool)
+        && (!('consentRecorded' in data) || data.consentRecorded is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLead(data) {
+      return data.keys().hasAll(['studentName', 'phone', 'interestedCourse', 'source', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'studentName', 'phone', 'whatsappNumber', 'guardianName', 'city',
+          'qualification', 'passingYear', 'interestedCourse', 'admissionSession',
+          'source', 'status', 'assignedCounsellorId', 'assignedCounsellorName',
+          'followUpDate', 'aiSummary', 'escalatedToHuman', 'studentId',
+          'createdAt', 'updatedAt'
+        ])
+        && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 120
+        && isValidPhone(data.phone)
+        && (!('whatsappNumber' in data) || (data.whatsappNumber is string && data.whatsappNumber.size() <= 20))
+        && (!('guardianName' in data) || (data.guardianName is string && data.guardianName.size() <= 120))
+        && (!('city' in data) || (data.city is string && data.city.size() <= 80))
+        && (!('qualification' in data) || (data.qualification is string && data.qualification.size() <= 80))
+        && (!('passingYear' in data) || (data.passingYear is string && data.passingYear.size() <= 10))
+        && data.interestedCourse is string && data.interestedCourse.size() >= 2 && data.interestedCourse.size() <= 160
+        && (!('admissionSession' in data) || (data.admissionSession is string && data.admissionSession.size() <= 20))
+        && data.source in ['Voice Agent', 'WhatsApp', 'Website', 'Inbound Call', 'Walk-in', 'Campaign']
+        && data.status in [
+          'New Enquiry', 'Contacted', 'Interested', 'Counselling Scheduled',
+          'Campus Visit Scheduled', 'Application Started', 'Admission Pending',
+          'Admitted', 'Not Interested', 'Lost'
+        ]
+        && (!('assignedCounsellorId' in data) || (data.assignedCounsellorId is string && data.assignedCounsellorId.size() <= 128))
+        && (!('assignedCounsellorName' in data) || (data.assignedCounsellorName is string && data.assignedCounsellorName.size() <= 120))
+        && (!('followUpDate' in data) || (data.followUpDate is string && data.followUpDate.size() <= 40))
+        && (!('aiSummary' in data) || (data.aiSummary is string && data.aiSummary.size() <= 2000))
+        && (!('escalatedToHuman' in data) || data.escalatedToHuman is bool)
+        && (!('studentId' in data) || (data.studentId is string && data.studentId.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublicLeadCreate(data) {
+      return isValidLead(data)
+        && data.status in ['New Enquiry', 'Counselling Scheduled', 'Campus Visit Scheduled']
+        && data.source in ['Voice Agent', 'WhatsApp', 'Website']
+        && !('assignedCounsellorId' in data)
+        && !('assignedCounsellorName' in data)
+        && !('studentId' in data)
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function isValidCourse(data) {
+      return data.keys().hasAll(['code', 'name', 'level', 'duration', 'eligibility', 'active', 'verified', 'updatedAt'])
+        && data.keys().hasOnly(['code', 'name', 'level', 'duration', 'specializations', 'eligibility', 'intakeSeats', 'affiliation', 'active', 'verified', 'updatedAt'])
+        && data.code is string && data.code.size() >= 2 && data.code.size() <= 32
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 160
+        && data.level in ['B.Tech', 'B.Tech Lateral', 'Diploma / Polytechnic', 'PG / Other']
+        && data.duration is string && data.duration.size() >= 2 && data.duration.size() <= 40
+        && (!('specializations' in data) || (data.specializations is string && data.specializations.size() <= 600))
+        && data.eligibility is string && data.eligibility.size() >= 2 && data.eligibility.size() <= 600
+        && (!('intakeSeats' in data) || (data.intakeSeats is number && data.intakeSeats >= 0 && data.intakeSeats <= 2000))
+        && (!('affiliation' in data) || (data.affiliation is string && data.affiliation.size() <= 160))
+        && data.active is bool
+        && data.verified is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCourseFee(data) {
+      return data.keys().hasAll(['courseId', 'courseName', 'session', 'annualTuitionFee', 'verified', 'updatedAt'])
+        && data.keys().hasOnly([
+          'courseId', 'courseName', 'session', 'annualTuitionFee', 'registrationFee',
+          'hostelAnnualFee', 'transportAnnualFee', 'paymentSchedule', 'scholarshipNotes',
+          'verified', 'updatedAt'
+        ])
+        && isValidId(data.courseId)
+        && data.courseName is string && data.courseName.size() >= 2 && data.courseName.size() <= 160
+        && data.session is string && data.session.size() >= 2 && data.session.size() <= 20
+        && data.annualTuitionFee is number && data.annualTuitionFee >= 0 && data.annualTuitionFee <= 1000000
+        && (!('registrationFee' in data) || (data.registrationFee is number && data.registrationFee >= 0))
+        && (!('hostelAnnualFee' in data) || (data.hostelAnnualFee is number && data.hostelAnnualFee >= 0))
+        && (!('transportAnnualFee' in data) || (data.transportAnnualFee is number && data.transportAnnualFee >= 0))
+        && (!('paymentSchedule' in data) || (data.paymentSchedule is string && data.paymentSchedule.size() <= 400))
+        && (!('scholarshipNotes' in data) || (data.scholarshipNotes is string && data.scholarshipNotes.size() <= 500))
+        && data.verified is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdmission(data) {
+      return data.keys().hasAll(['studentName', 'phone', 'courseName', 'session', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['studentId', 'leadId', 'studentName', 'phone', 'courseName', 'session', 'status', 'approvedBy', 'remarks', 'createdAt', 'updatedAt'])
+        && (!('studentId' in data) || (data.studentId is string && data.studentId.size() <= 128))
+        && (!('leadId' in data) || (data.leadId is string && data.leadId.size() <= 128))
+        && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 120
+        && isValidPhone(data.phone)
+        && data.courseName is string && data.courseName.size() >= 2 && data.courseName.size() <= 160
+        && data.session is string && data.session.size() >= 2 && data.session.size() <= 20
+        && data.status in ['Pending Verification', 'Document Review', 'Fee Paid', 'Admitted', 'Rejected']
+        && (!('approvedBy' in data) || (data.approvedBy is string && data.approvedBy.size() <= 120))
+        && (!('remarks' in data) || (data.remarks is string && data.remarks.size() <= 1000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidApplication(data) {
+      return data.keys().hasAll(['studentName', 'phone', 'courseName', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['leadId', 'studentName', 'phone', 'courseName', 'qualification', 'percentageOrRank', 'documentsSubmitted', 'status', 'createdAt', 'updatedAt'])
+        && (!('leadId' in data) || (data.leadId is string && data.leadId.size() <= 128))
+        && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 120
+        && isValidPhone(data.phone)
+        && data.courseName is string && data.courseName.size() >= 2 && data.courseName.size() <= 160
+        && (!('qualification' in data) || (data.qualification is string && data.qualification.size() <= 100))
+        && (!('percentageOrRank' in data) || (data.percentageOrRank is string && data.percentageOrRank.size() <= 40))
+        && (!('documentsSubmitted' in data) || (data.documentsSubmitted is string && data.documentsSubmitted.size() <= 400))
+        && data.status in ['Started', 'Submitted', 'Approved', 'Rejected']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCallLog(data) {
+      return data.keys().hasAll(['phone', 'direction', 'provider', 'status', 'consentGiven', 'createdAt'])
+        && data.keys().hasOnly([
+          'leadId', 'studentName', 'phone', 'direction', 'provider', 'purpose',
+          'status', 'durationSeconds', 'consentGiven', 'recordingUrl',
+          'transcript', 'aiSummary', 'transferredToHuman', 'campaignId', 'createdAt'
+        ])
+        && (!('leadId' in data) || (data.leadId is string && data.leadId.size() <= 128))
+        && (!('studentName' in data) || (data.studentName is string && data.studentName.size() <= 120))
+        && isValidPhone(data.phone)
+        && data.direction in ['inbound', 'outbound']
+        && data.provider in ['Twilio', 'Exotel', 'Plivo', 'SIP', 'WebRTC']
+        && (!('purpose' in data) || (data.purpose is string && data.purpose.size() <= 160))
+        && data.status in ['Queued', 'Ringing', 'In Progress', 'Completed', 'Missed', 'Failed', 'Transferred']
+        && (!('durationSeconds' in data) || (data.durationSeconds is number && data.durationSeconds >= 0))
+        && data.consentGiven is bool
+        && (!('recordingUrl' in data) || (data.recordingUrl is string && data.recordingUrl.size() <= 500))
+        && (!('transcript' in data) || (data.transcript is string && data.transcript.size() <= 8000))
+        && (!('aiSummary' in data) || (data.aiSummary is string && data.aiSummary.size() <= 2000))
+        && (!('transferredToHuman' in data) || data.transferredToHuman is bool)
+        && (!('campaignId' in data) || (data.campaignId is string && data.campaignId.size() <= 128))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidConversation(data) {
+      return data.keys().hasAll(['channel', 'language', 'transcript', 'escalatedToHuman', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'leadId', 'studentName', 'phone', 'channel', 'language',
+          'transcript', 'summary', 'actionsTaken', 'escalatedToHuman',
+          'escalationReason', 'createdAt', 'updatedAt'
+        ])
+        && (!('leadId' in data) || (data.leadId is string && data.leadId.size() <= 128))
+        && (!('studentName' in data) || (data.studentName is string && data.studentName.size() <= 120))
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 20))
+        && data.channel in ['Voice WebRTC', 'Chat Portal', 'WhatsApp Link', 'Phone Call']
+        && data.language in ['Hindi', 'Hinglish', 'English']
+        && data.transcript is string && data.transcript.size() >= 1 && data.transcript.size() <= 12000
+        && (!('summary' in data) || (data.summary is string && data.summary.size() <= 2000))
+        && (!('actionsTaken' in data) || (data.actionsTaken is string && data.actionsTaken.size() <= 1000))
+        && data.escalatedToHuman is bool
+        && (!('escalationReason' in data) || (data.escalationReason is string && data.escalationReason.size() <= 400))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAppointment(data) {
+      return data.keys().hasAll(['slotId', 'studentName', 'phone', 'type', 'date', 'timeSlot', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'slotId', 'leadId', 'studentName', 'phone', 'courseName', 'type',
+          'date', 'timeSlot', 'counsellorId', 'counsellorName', 'status',
+          'reminderSent', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.slotId)
+        && (!('leadId' in data) || (data.leadId is string && data.leadId.size() <= 128))
+        && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 120
+        && isValidPhone(data.phone)
+        && (!('courseName' in data) || (data.courseName is string && data.courseName.size() <= 160))
+        && data.type in ['Counselling', 'Campus Visit']
+        && data.date is string && data.date.size() >= 8 && data.date.size() <= 20
+        && data.timeSlot is string && data.timeSlot.size() >= 3 && data.timeSlot.size() <= 40
+        && (!('counsellorId' in data) || (data.counsellorId is string && data.counsellorId.size() <= 128))
+        && (!('counsellorName' in data) || (data.counsellorName is string && data.counsellorName.size() <= 120))
+        && data.status in ['Requested', 'Confirmed', 'Rescheduled', 'Completed', 'Cancelled']
+        && (!('reminderSent' in data) || data.reminderSent is bool)
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 600))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAppointmentSlot(data) {
+      return data.keys().hasAll(['date', 'timeSlot', 'type', 'maxCapacity', 'bookedCount', 'active', 'updatedAt'])
+        && data.keys().hasOnly(['date', 'timeSlot', 'type', 'counsellorId', 'counsellorName', 'maxCapacity', 'bookedCount', 'active', 'updatedAt'])
+        && data.date is string && data.date.size() >= 8 && data.date.size() <= 20
+        && data.timeSlot is string && data.timeSlot.size() >= 3 && data.timeSlot.size() <= 40
+        && data.type in ['Counselling', 'Campus Visit']
+        && (!('counsellorId' in data) || (data.counsellorId is string && data.counsellorId.size() <= 128))
+        && (!('counsellorName' in data) || (data.counsellorName is string && data.counsellorName.size() <= 120))
+        && data.maxCapacity is number && data.maxCapacity >= 1 && data.maxCapacity <= 100
+        && data.bookedCount is number && data.bookedCount >= 0 && data.bookedCount <= data.maxCapacity
+        && data.active is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFollowup(data) {
+      return data.keys().hasAll(['studentName', 'phone', 'dueDate', 'channel', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['leadId', 'studentName', 'phone', 'dueDate', 'channel', 'assignedTo', 'notes', 'status', 'createdAt', 'updatedAt'])
+        && (!('leadId' in data) || (data.leadId is string && data.leadId.size() <= 128))
+        && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 120
+        && isValidPhone(data.phone)
+        && data.dueDate is string && data.dueDate.size() >= 8 && data.dueDate.size() <= 40
+        && data.channel in ['WhatsApp', 'Phone Call', 'AI Call', 'Counsellor']
+        && (!('assignedTo' in data) || (data.assignedTo is string && data.assignedTo.size() <= 120))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 600))
+        && data.status in ['Pending', 'Completed', 'Overdue', 'Cancelled']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBrochure(data) {
+      return data.keys().hasAll(['title', 'category', 'fileUrl', 'published', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'category', 'courseName', 'fileUrl', 'description', 'published', 'updatedAt'])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && data.category in ['Brochure PDF', 'Fee Structure', 'Admission Form', 'Campus Photo', 'Campus Video']
+        && (!('courseName' in data) || (data.courseName is string && data.courseName.size() <= 160))
+        && data.fileUrl is string && data.fileUrl.size() >= 1 && data.fileUrl.size() <= 600
+        && (!('description' in data) || (data.description is string && data.description.size() <= 600))
+        && data.published is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCollegeInfo(data) {
+      return data.keys().hasAll(['name', 'address', 'city', 'website', 'admissionPhone', 'updatedAt'])
+        && data.keys().hasOnly([
+          'name', 'shortName', 'address', 'city', 'state', 'website', 'shikshaUrl',
+          'admissionPhone', 'whatsappNumber', 'admissionEmail', 'affiliation', 'approvals',
+          'scholarshipsOverview', 'placementsOverview', 'hostelDetails', 'transportDetails',
+          'campusTimings', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 200
+        && (!('shortName' in data) || (data.shortName is string && data.shortName.size() <= 60))
+        && data.address is string && data.address.size() >= 2 && data.address.size() <= 300
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 80
+        && (!('state' in data) || (data.state is string && data.state.size() <= 80))
+        && data.website is string && data.website.size() >= 4 && data.website.size() <= 200
+        && (!('shikshaUrl' in data) || (data.shikshaUrl is string && data.shikshaUrl.size() <= 240))
+        && data.admissionPhone is string && data.admissionPhone.size() >= 6 && data.admissionPhone.size() <= 30
+        && (!('whatsappNumber' in data) || (data.whatsappNumber is string && data.whatsappNumber.size() <= 30))
+        && (!('admissionEmail' in data) || (data.admissionEmail is string && data.admissionEmail.size() <= 160))
+        && (!('affiliation' in data) || (data.affiliation is string && data.affiliation.size() <= 200))
+        && (!('approvals' in data) || (data.approvals is string && data.approvals.size() <= 200))
+        && (!('scholarshipsOverview' in data) || (data.scholarshipsOverview is string && data.scholarshipsOverview.size() <= 1200))
+        && (!('placementsOverview' in data) || (data.placementsOverview is string && data.placementsOverview.size() <= 1200))
+        && (!('hostelDetails' in data) || (data.hostelDetails is string && data.hostelDetails.size() <= 1000))
+        && (!('transportDetails' in data) || (data.transportDetails is string && data.transportDetails.size() <= 1000))
+        && (!('campusTimings' in data) || (data.campusTimings is string && data.campusTimings.size() <= 200))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidKnowledgeBase(data) {
+      return data.keys().hasAll(['title', 'category', 'content', 'published', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'category', 'content', 'sourceRef', 'published', 'verifiedBy', 'updatedAt'])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 200
+        && data.category in [
+          'College Profile', 'Courses & Eligibility', 'Fee Structure', 'Scholarships',
+          'Placements', 'Hostel & Transport', 'Facilities', 'Admission Guidelines',
+          'Important Dates', 'FAQs'
+        ]
+        && data.content is string && data.content.size() >= 10 && data.content.size() <= 6000
+        && (!('sourceRef' in data) || (data.sourceRef is string && data.sourceRef.size() <= 240))
+        && data.published is bool
+        && (!('verifiedBy' in data) || (data.verifiedBy is string && data.verifiedBy.size() <= 120))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWhatsAppMessage(data) {
+      return data.keys().hasAll(['phone', 'direction', 'messageType', 'content', 'status', 'createdAt'])
+        && data.keys().hasOnly(['leadId', 'phone', 'studentName', 'direction', 'messageType', 'content', 'mediaUrl', 'status', 'retryCount', 'errorMessage', 'createdAt'])
+        && (!('leadId' in data) || (data.leadId is string && data.leadId.size() <= 128))
+        && isValidPhone(data.phone)
+        && (!('studentName' in data) || (data.studentName is string && data.studentName.size() <= 120))
+        && data.direction in ['outbound', 'inbound']
+        && data.messageType in ['text', 'template', 'document', 'image', 'voice_link']
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 2000
+        && (!('mediaUrl' in data) || (data.mediaUrl is string && data.mediaUrl.size() <= 500))
+        && data.status in ['Queued', 'Sent', 'Delivered', 'Read', 'Failed']
+        && (!('retryCount' in data) || (data.retryCount is number && data.retryCount >= 0))
+        && (!('errorMessage' in data) || (data.errorMessage is string && data.errorMessage.size() <= 400))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['title', 'message', 'type', 'read', 'createdAt'])
+        && data.keys().hasOnly(['title', 'message', 'type', 'targetRole', 'leadId', 'read', 'createdAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 600
+        && data.type in ['New Lead', 'Appointment', 'Handover', 'Campaign', 'System']
+        && (!('targetRole' in data) || data.targetRole in ['admin', 'counsellor', 'all'])
+        && (!('leadId' in data) || (data.leadId is string && data.leadId.size() <= 128))
+        && data.read is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCallingCampaign(data) {
+      return data.keys().hasAll(['name', 'purpose', 'provider', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'purpose', 'targetStatus', 'provider', 'callingHours', 'totalLeads', 'completedCalls', 'status', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 160
+        && data.purpose is string && data.purpose.size() >= 2 && data.purpose.size() <= 400
+        && (!('targetStatus' in data) || (data.targetStatus is string && data.targetStatus.size() <= 60))
+        && data.provider in ['Twilio', 'Exotel', 'Plivo', 'SIP']
+        && (!('callingHours' in data) || (data.callingHours is string && data.callingHours.size() <= 60))
+        && (!('totalLeads' in data) || (data.totalLeads is number && data.totalLeads >= 0))
+        && (!('completedCalls' in data) || (data.completedCalls is number && data.completedCalls >= 0))
+        && data.status in ['Draft', 'Scheduled', 'Running', 'Paused', 'Completed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll(['actor', 'actorType', 'action', 'entityType', 'createdAt'])
+        && data.keys().hasOnly(['actor', 'actorType', 'action', 'entityType', 'entityId', 'details', 'createdAt'])
+        && data.actor is string && data.actor.size() >= 1 && data.actor.size() <= 120
+        && data.actorType in ['Admin', 'Counsellor', 'AI Executive', 'Automation', 'Student']
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 160
+        && data.entityType is string && data.entityType.size() >= 1 && data.entityType.size() <= 60
+        && (!('entityId' in data) || (data.entityId is string && data.entityId.size() <= 128))
+        && (!('details' in data) || (data.details is string && data.details.size() <= 1000))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPublicSetting(data) {
+      return data.keys().hasAll(['activeSession', 'voicePersonaName', 'voiceGender', 'defaultLanguage', 'updatedAt'])
+        && data.keys().hasOnly(['activeSession', 'voicePersonaName', 'voiceGender', 'defaultLanguage', 'welcomeGreeting', 'whatsappClickUrl', 'counsellingHours', 'updatedAt'])
+        && data.activeSession is string && data.activeSession.size() >= 2 && data.activeSession.size() <= 20
+        && data.voicePersonaName is string && data.voicePersonaName.size() >= 1 && data.voicePersonaName.size() <= 60
+        && data.voiceGender in ['female', 'male']
+        && data.defaultLanguage in ['Hinglish', 'Hindi', 'English']
+        && (!('welcomeGreeting' in data) || (data.welcomeGreeting is string && data.welcomeGreeting.size() <= 400))
+        && (!('whatsappClickUrl' in data) || (data.whatsappClickUrl is string && data.whatsappClickUrl.size() <= 300))
+        && (!('counsellingHours' in data) || (data.counsellingHours is string && data.counsellingHours.size() <= 120))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidIntegrationSetting(data) {
+      return data.keys().hasAll(['telephonyProvider', 'callingHoursWindow', 'recordingConsentRequired', 'updatedAt'])
+        && data.keys().hasOnly([
+          'n8nNewEnquiryWebhook', 'n8nPostCallWebhook', 'n8nMediaShareWebhook',
+          'n8nReminderWebhook', 'whatsappPhoneNumberId', 'adminAlertWhatsapp',
+          'telephonyProvider', 'callingHoursWindow', 'recordingConsentRequired', 'updatedAt'
+        ])
+        && (!('n8nNewEnquiryWebhook' in data) || (data.n8nNewEnquiryWebhook is string && data.n8nNewEnquiryWebhook.size() <= 400))
+        && (!('n8nPostCallWebhook' in data) || (data.n8nPostCallWebhook is string && data.n8nPostCallWebhook.size() <= 400))
+        && (!('n8nMediaShareWebhook' in data) || (data.n8nMediaShareWebhook is string && data.n8nMediaShareWebhook.size() <= 400))
+        && (!('n8nReminderWebhook' in data) || (data.n8nReminderWebhook is string && data.n8nReminderWebhook.size() <= 400))
+        && (!('whatsappPhoneNumberId' in data) || (data.whatsappPhoneNumberId is string && data.whatsappPhoneNumberId.size() <= 120))
+        && (!('adminAlertWhatsapp' in data) || (data.adminAlertWhatsapp is string && data.adminAlertWhatsapp.size() <= 30))
+        && data.telephonyProvider in ['Twilio', 'Exotel', 'Plivo', 'SIP']
+        && data.callingHoursWindow is string && data.callingHoursWindow.size() >= 3 && data.callingHoursWindow.size() <= 60
+        && data.recordingConsentRequired is bool
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isVerifiedUser() && (request.auth.uid == adminId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(adminId) && isAdmin() && isValidAdmin(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(adminId) && isAdmin() && isValidAdmin(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(adminId) && isAdmin() && request.auth.uid != adminId;
+    }
+
+    match /staff/{staffId} {
+      allow get: if isValidId(staffId) && (isAdmin() || (isVerifiedUser() && request.auth.uid == staffId));
+      allow list: if isStaffOrAdmin();
+      allow create: if isValidId(staffId) && isAdmin() && isValidStaff(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(staffId) && isAdmin() && isValidStaff(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(staffId) && isAdmin();
+    }
+
+    match /students/{studentId} {
+      allow get: if isValidId(studentId) && isStaffOrAdmin();
+      allow list: if isStaffOrAdmin();
+      allow create: if isValidId(studentId) && isStaffOrAdmin() && isValidStudent(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(studentId) && isStaffOrAdmin() && isValidStudent(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(studentId) && isAdmin();
+    }
+
+    match /leads/{leadId} {
+      allow get: if isValidId(leadId) && isStaffOrAdmin();
+      allow list: if isStaffOrAdmin();
+      allow create: if isValidId(leadId) && (
+        isValidPublicLeadCreate(incoming()) ||
+        (isStaffOrAdmin() && isValidLead(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time)
+      );
+      allow update: if isValidId(leadId) && isStaffOrAdmin() && isValidLead(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().status != 'Admitted' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'assignedCounsellorId', 'assignedCounsellorName',
+              'followUpDate', 'aiSummary', 'escalatedToHuman', 'studentId',
+              'interestedCourse', 'city', 'qualification', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(leadId) && isAdmin();
+    }
+
+    match /courses/{courseId} {
+      allow get: if isValidId(courseId);
+      allow list: if resource.data.active == true || isStaffOrAdmin();
+      allow create, update: if isValidId(courseId) && isStaffOrAdmin() && isValidCourse(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(courseId) && isAdmin();
+    }
+
+    match /course_fees/{feeId} {
+      allow get: if isValidId(feeId);
+      allow list: if resource.data.verified == true || isStaffOrAdmin();
+      allow create, update: if isValidId(feeId) && isStaffOrAdmin() && isValidCourseFee(incoming())
+        && exists(/databases/$(database)/documents/courses/$(incoming().courseId))
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(feeId) && isAdmin();
+    }
+
+    match /admissions/{admissionId} {
+      allow get: if isValidId(admissionId) && isStaffOrAdmin();
+      allow list: if isStaffOrAdmin();
+      allow create: if isValidId(admissionId) && isStaffOrAdmin() && isValidAdmission(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(admissionId) && isStaffOrAdmin() && isValidAdmission(incoming())
+        && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time
+        && (isAdmin() || (existing().status != 'Admitted' && existing().status != 'Rejected'));
+      allow delete: if isValidId(admissionId) && isAdmin();
+    }
+
+    match /applications/{applicationId} {
+      allow get: if isValidId(applicationId) && isStaffOrAdmin();
+      allow list: if isStaffOrAdmin();
+      allow create: if isValidId(applicationId) && isStaffOrAdmin() && isValidApplication(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(applicationId) && isStaffOrAdmin() && isValidApplication(incoming())
+        && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time
+        && (isAdmin() || (existing().status != 'Approved' && existing().status != 'Rejected'));
+      allow delete: if isValidId(applicationId) && isAdmin();
+    }
+
+    match /calls/{callId} {
+      allow get: if isValidId(callId) && isStaffOrAdmin();
+      allow list: if isStaffOrAdmin();
+      allow create: if isValidId(callId) && isStaffOrAdmin() && isValidCallLog(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(callId) && isStaffOrAdmin() && isValidCallLog(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(callId) && isAdmin();
+    }
+
+    match /conversations/{conversationId} {
+      allow get: if isValidId(conversationId) && isStaffOrAdmin();
+      allow list: if isStaffOrAdmin();
+      allow create: if isValidId(conversationId) && isValidConversation(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(conversationId) && isStaffOrAdmin() && isValidConversation(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(conversationId) && isAdmin();
+    }
+
+    match /appointments/{appointmentId} {
+      allow get: if isValidId(appointmentId) && isStaffOrAdmin();
+      allow list: if isStaffOrAdmin();
+      allow create: if isValidId(appointmentId) && isValidAppointment(incoming())
+        && exists(/databases/$(database)/documents/appointment_slots/$(incoming().slotId))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isStaffOrAdmin() || incoming().status in ['Requested', 'Confirmed']);
+      allow update: if isValidId(appointmentId) && isStaffOrAdmin() && isValidAppointment(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isAdmin() || existing().status != 'Cancelled');
+      allow delete: if isValidId(appointmentId) && isAdmin();
+    }
+
+    match /appointment_slots/{slotId} {
+      allow get: if isValidId(slotId);
+      allow list: if resource.data.active == true || isStaffOrAdmin();
+      allow create: if isValidId(slotId) && isStaffOrAdmin() && isValidAppointmentSlot(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(slotId) && isValidAppointmentSlot(incoming()) && incoming().updatedAt == request.time && (
+        isStaffOrAdmin() ||
+        (
+          existing().active == true &&
+          incoming().bookedCount == existing().bookedCount + 1 &&
+          incoming().bookedCount <= existing().maxCapacity &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['bookedCount', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(slotId) && isAdmin();
+    }
+
+    match /followups/{followupId} {
+      allow get: if isValidId(followupId) && isStaffOrAdmin();
+      allow list: if isStaffOrAdmin();
+      allow create: if isValidId(followupId) && (
+        (isStaffOrAdmin() && isValidFollowup(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time) ||
+        (isValidFollowup(incoming()) && incoming().status == 'Pending' && incoming().createdAt == request.time && incoming().updatedAt == request.time)
+      );
+      allow update: if isValidId(followupId) && isStaffOrAdmin() && isValidFollowup(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(followupId) && isAdmin();
+    }
+
+    match /brochures/{brochureId} {
+      allow get: if isValidId(brochureId) && (resource.data.published == true || isStaffOrAdmin());
+      allow list: if resource.data.published == true || isStaffOrAdmin();
+      allow create, update: if isValidId(brochureId) && isStaffOrAdmin() && isValidBrochure(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(brochureId) && isAdmin();
+    }
+
+    match /college_information/{infoId} {
+      allow get: if isValidId(infoId);
+      allow list: if resource.data.name is string;
+      allow create, update: if isValidId(infoId) && isAdmin() && isValidCollegeInfo(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(infoId) && isAdmin();
+    }
+
+    match /knowledge_base/{articleId} {
+      allow get: if isValidId(articleId) && (resource.data.published == true || isStaffOrAdmin());
+      allow list: if resource.data.published == true || isStaffOrAdmin();
+      allow create, update: if isValidId(articleId) && isStaffOrAdmin() && isValidKnowledgeBase(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(articleId) && isAdmin();
+    }
+
+    match /whatsapp_messages/{messageId} {
+      allow get: if isValidId(messageId) && isStaffOrAdmin();
+      allow list: if isStaffOrAdmin();
+      allow create: if isValidId(messageId) && isValidWhatsAppMessage(incoming()) && incoming().createdAt == request.time && (isStaffOrAdmin() || incoming().direction == 'outbound');
+      allow update: if isValidId(messageId) && isStaffOrAdmin() && isValidWhatsAppMessage(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(messageId) && isAdmin();
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isStaffOrAdmin();
+      allow list: if isStaffOrAdmin();
+      allow create: if isValidId(notificationId) && isValidNotification(incoming()) && incoming().read == false && incoming().createdAt == request.time;
+      allow update: if isValidId(notificationId) && isStaffOrAdmin() && isValidNotification(incoming()) && incoming().createdAt == existing().createdAt && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isValidId(notificationId) && isAdmin();
+    }
+
+    match /calling_campaigns/{campaignId} {
+      allow get: if isValidId(campaignId) && isStaffOrAdmin();
+      allow list: if isStaffOrAdmin();
+      allow create: if isValidId(campaignId) && isStaffOrAdmin() && isValidCallingCampaign(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(campaignId) && isStaffOrAdmin() && isValidCallingCampaign(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(campaignId) && isAdmin();
+    }
+
+    match /activity_logs/{logId} {
+      allow get: if isValidId(logId) && isStaffOrAdmin();
+      allow list: if isStaffOrAdmin();
+      allow create: if isValidId(logId) && isValidActivityLog(incoming()) && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && (settingId == 'public_config' || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isValidId(settingId) && isAdmin() && incoming().updatedAt == request.time && (
+        (settingId == 'public_config' && isValidPublicSetting(incoming())) ||
+        (settingId == 'integrations' && isValidIntegrationSetting(incoming()))
+      );
+      allow delete: if false;
+    }
+  }
+}
